@@ -1,6 +1,7 @@
 import express from 'express';
 import { transcribe } from './transcribe.js';
 import { summarize } from './summarize.js';
+import { getRecordingUrl } from './myoperator.js';
 
 export function createApp(fetchImpl = fetch) {
   const app = express();
@@ -14,7 +15,9 @@ export function createApp(fetchImpl = fetch) {
     const filename = req.body?.payload?.recording_filename;
     if (!filename) return res.json({ ignored: true });
 
+    const callId = req.body.session_id;
     res.json({ accepted: true });
+    summarizeCall(callId, filename, fetchImpl);
   });
 
   app.post('/api/summarize', async (req, res) => {
@@ -37,4 +40,15 @@ export function createApp(fetchImpl = fetch) {
   });
 
   return app;
+}
+
+async function summarizeCall(callId, filename, fetchImpl) {
+  try {
+    const url = await getRecordingUrl(filename, fetchImpl);
+    const transcript = await transcribe(url, fetchImpl);
+    const summary = await summarize(transcript, fetchImpl);
+    console.log(`[call.summary] ${callId} ${filename}\n${summary}`);
+  } catch (err) {
+    console.error(`[call.summary] ${callId} ${filename} failed: ${err.message}`);
+  }
 }

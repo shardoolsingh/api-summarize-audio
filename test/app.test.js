@@ -90,7 +90,9 @@ test('rejects call.summary with a bad webhook secret', async () => {
 });
 
 test('accepts call.summary with a recording', async () => {
-  await withServer(fetch, async (base) => {
+  const fake = async () => ok({ status: 'success', url: 'https://rec.example.com/a.mp3' });
+
+  await withServer(fake, async (base) => {
     const res = await postCallSummary(base, { recording_filename: 'a.mp3' });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { accepted: true });
@@ -103,5 +105,36 @@ test('ignores call.summary without a recording', async () => {
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ignored: true });
   });
+});
+
+test('resolves, transcribes and summarizes the recording in the background', async () => {
+  const calls = [];
+  const fake = async (url) => {
+    calls.push(url);
+    return url.includes('/recordings/link')
+      ? ok({ status: 'success', url: 'https://rec.example.com/a.mp3' })
+      : url.endsWith('.mp3')
+        ? new Response('audio')
+        : url.includes('/audio')
+          ? ok({ text: 'hello world' })
+          : ok({ choices: [{ message: { content: 'a summary' } }] });
+  };
+
+  const logged = [];
+  const original = console.log;
+  console.log = (v) => logged.push(v);
+  try {
+    await withServer(fake, async (base) => {
+      const res = await postCallSummary(base, { recording_filename: 'a-v2.mp3' });
+      assert.equal(res.status, 200);
+      for (let i = 0; i < 100 && !logged.length; i++) await new Promise((r) => setTimeout(r, 10));
+    });
+  } finally {
+    console.log = original;
+  }
+
+  assert.ok(calls[0].includes('file=a-v2.mp3'));
+  assert.equal(calls[1], 'https://rec.example.com/a.mp3');
+  assert.match(logged[0], /a summary/);
 });
 
