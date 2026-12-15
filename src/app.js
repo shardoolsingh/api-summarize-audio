@@ -6,6 +6,17 @@ export function createApp(fetchImpl = fetch) {
   const app = express();
   app.use(express.json());
 
+  app.post('/api/myoperator/call-summary', async (req, res) => {
+    if (req.get('x-webhook-secret') !== process.env.MYOPERATOR_WEBHOOK_SECRET) {
+      return res.status(401).json({ error: 'invalid webhook secret' });
+    }
+
+    const filename = req.body?.payload?.recording_filename;
+    if (!filename) return res.json({ ignored: true });
+
+    res.json({ accepted: true });
+  });
+
   app.post('/api/summarize', async (req, res) => {
     const { url } = req.body ?? {};
     let parsed;

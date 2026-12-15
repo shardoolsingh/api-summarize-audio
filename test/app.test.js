@@ -14,6 +14,17 @@ async function withServer(fetchImpl, fn) {
 
 const ok = (body) => new Response(JSON.stringify(body), { status: 200 });
 
+const SECRET = 'test-secret';
+process.env.MYOPERATOR_WEBHOOK_SECRET = SECRET;
+
+function postCallSummary(base, payload, headers = { 'x-webhook-secret': SECRET }) {
+  return fetch(`${base}/api/myoperator/call-summary`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ event_type: 'call.summary', payload }),
+  });
+}
+
 test('returns transcript and summary', async () => {
   const fake = async (url) =>
     url.includes('/audio')
@@ -70,3 +81,27 @@ test('returns 502 when transcription fails', async () => {
     assert.equal(res.status, 502);
   });
 });
+
+test('rejects call.summary with a bad webhook secret', async () => {
+  await withServer(fetch, async (base) => {
+    const res = await postCallSummary(base, { recording_filename: 'a.mp3' }, { 'x-webhook-secret': 'nope' });
+    assert.equal(res.status, 401);
+  });
+});
+
+test('accepts call.summary with a recording', async () => {
+  await withServer(fetch, async (base) => {
+    const res = await postCallSummary(base, { recording_filename: 'a.mp3' });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { accepted: true });
+  });
+});
+
+test('ignores call.summary without a recording', async () => {
+  await withServer(fetch, async (base) => {
+    const res = await postCallSummary(base, { recording_filename: '' });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ignored: true });
+  });
+});
+
