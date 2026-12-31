@@ -31,6 +31,15 @@ Configure via `.env`-style environment variables:
 npm start
 ```
 
+## Docker
+
+```bash
+docker build -t summarize-audio .
+docker run --env-file .env -p 3000:3000 summarize-audio
+```
+
+`.env` is excluded from the image via `.dockerignore` and passed only at runtime.
+
 ## API
 
 ```
